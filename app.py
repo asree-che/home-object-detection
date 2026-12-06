@@ -20,12 +20,43 @@ st.set_page_config(
 st.title("Home Object Detection")
 st.write("Upload images to identify objects using AI.")
 
+# Experiment information
+st.subheader("Experiment Information")
+
+experiment_id = st.text_input(
+    "Experiment ID",
+    value="EXP_001"
+)
+
+room_type = st.selectbox(
+    "Room Type",
+    [
+        "Bedroom",
+        "Bathroom",
+        "Kitchen",
+        "Living Room",
+        "Walkway",
+        "Stairs",
+        "Mixed Rooms",
+        "Other"
+    ]
+)
+
+
 # Load the AI model
 @st.cache_resource
 def load_model():
     return YOLO("yolo11s.pt")
 
 model = load_model()
+
+# Convert image to bytes
+def image_to_bytes(image):
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    buffer.seek(0)
+    return buffer.getvalue()
+
 
 # Upload images
 uploaded_files = st.file_uploader(
@@ -54,9 +85,13 @@ if uploaded_files:
 
         progress = st.progress(0)
 
-        for i, file in enumerate(uploaded_files):
+       for i, file in enumerate(uploaded_files):
 
-            image = Image.open(file).convert("RGB")
+    # Generate image ID
+    image_id = f"Image_{i+1:03d}"
+
+    image = Image.open(file).convert("RGB")
+
 
             results = model.predict(
                 source=np.array(image),
