@@ -340,3 +340,132 @@ if st.session_state.image_records:
         st.session_state.detection_data,
         use_container_width=True
     )
+# =====================================
+# LESSON 05 - CSV & JSON Export
+# =====================================
+
+def create_csv(data, fieldnames):
+    buffer = io.StringIO()
+
+    writer = csv.DictWriter(
+        buffer,
+        fieldnames=fieldnames
+    )
+
+    writer.writeheader()
+    writer.writerows(data)
+
+    return buffer.getvalue().encode("utf-8-sig")
+
+
+if st.session_state.image_records:
+
+    st.divider()
+    st.header("Download Experiment Data")
+
+    st.write(
+        "Download detection results for further analysis."
+    )
+
+    settings = st.session_state.experiment_settings
+    exp_id = settings["Experiment ID"]
+
+    # Detection Results CSV
+    detection_fields = [
+        "Experiment ID",
+        "Image ID",
+        "File Name",
+        "Room Type",
+        "Object ID",
+        "Object",
+        "Confidence",
+        "X1",
+        "Y1",
+        "X2",
+        "Y2"
+    ]
+
+    detection_csv = create_csv(
+        st.session_state.detection_data,
+        detection_fields
+    )
+
+    # Object Summary CSV
+    object_fields = [
+        "Experiment ID",
+        "Image ID",
+        "Room Type",
+        "Object",
+        "Count"
+    ]
+
+    object_csv = create_csv(
+        st.session_state.object_summary,
+        object_fields
+    )
+
+    # Image Summary CSV
+    image_fields = [
+        "Experiment ID",
+        "Image ID",
+        "File Name",
+        "Room Type",
+        "Total Objects",
+        "Object Classes"
+    ]
+
+    image_csv = create_csv(
+        st.session_state.image_summary,
+        image_fields
+    )
+
+    # Model Settings JSON
+    settings_json = json.dumps(
+        settings,
+        indent=4,
+        ensure_ascii=False
+    )
+
+    # Download buttons
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        st.download_button(
+            label="Download Detection Results (CSV)",
+            data=detection_csv,
+            file_name=f"{exp_id}_Detection_Results.csv",
+            mime="text/csv",
+            use_container_width=True
+        )
+
+        st.download_button(
+            label="Download Object Summary (CSV)",
+            data=object_csv,
+            file_name=f"{exp_id}_Object_Summary.csv",
+            mime="text/csv",
+            use_container_width=True
+        )
+
+    with col2:
+
+        st.download_button(
+            label="Download Image Summary (CSV)",
+            data=image_csv,
+            file_name=f"{exp_id}_Image_Summary.csv",
+            mime="text/csv",
+            use_container_width=True
+        )
+
+        st.download_button(
+            label="Download Model Settings (JSON)",
+            data=settings_json,
+            file_name=f"{exp_id}_Model_Settings.json",
+            mime="application/json",
+            use_container_width=True
+        )
+
+    st.info(
+        "Please download your experiment data "
+        "before starting a new experiment."
+    )
