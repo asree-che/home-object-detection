@@ -1,10 +1,10 @@
-
 import streamlit as st
 from ultralytics import YOLO
 from PIL import Image
 from collections import Counter
 import numpy as np
 
+# Data recording libraries
 import io
 import csv
 import json
@@ -42,7 +42,6 @@ room_type = st.selectbox(
     ]
 )
 
-
 # Load the AI model
 @st.cache_resource
 def load_model():
@@ -56,7 +55,6 @@ def image_to_bytes(image):
     image.save(buffer, format="PNG")
     buffer.seek(0)
     return buffer.getvalue()
-
 
 # Upload images
 uploaded_files = st.file_uploader(
@@ -85,16 +83,15 @@ if uploaded_files:
 
         progress = st.progress(0)
 
-       for i, file in enumerate(uploaded_files):
+        for i, file in enumerate(uploaded_files):
 
-    # Generate image ID
-    image_id = f"Image_{i+1:03d}"
+            # Generate image ID
+            image_id = f"Image_{i+1:03d}"
 
-    image = Image.open(file).convert("RGB")
-
+            image = Image.open(file).convert("RGB")
 
             results = model.predict(
-                source=np.array(image),
+                source=image,
                 conf=confidence,
                 imgsz=960,
                 device="cpu",
@@ -119,7 +116,10 @@ if uploaded_files:
             # Count objects
             object_counts = Counter(object_names)
 
-            st.subheader(f"Image {i+1}: {file.name}")
+            st.subheader(f"{image_id}: {file.name}")
+
+            st.write(f"Experiment ID: {experiment_id}")
+            st.write(f"Room Type: {room_type}")
 
             st.image(
                 annotated_image,
@@ -135,6 +135,7 @@ if uploaded_files:
                 st.info("No objects detected.")
 
             st.divider()
+
             progress.progress(
                 (i + 1) / len(uploaded_files)
             )
