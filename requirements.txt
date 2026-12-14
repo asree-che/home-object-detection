@@ -3,3 +3,4 @@ ultralytics
 numpy
 Pillow
 opencv-python-headless
+openpyxl
