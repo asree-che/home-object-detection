@@ -11,12 +11,12 @@ from uuid import uuid4
 import streamlit as st
 import ultralytics
 from ultralytics import YOLO
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
-# Home Object Detection V2.2
+# Home Object Detection V2.2.1
 MODEL = "yolo11s.pt"
 IMGSZ = 960
 ROOM_TYPES = ["Bedroom", "Bathroom", "Kitchen", "Living Room",
@@ -25,6 +25,14 @@ MAX_FILES = 20
 MAX_FILE_BYTES = 10 * 1024**2
 MAX_SAVED_BYTES = 80 * 1024**2
 MAX_PIXELS = 24_000_000
+# Check the decoded image format, not the filename suffix. Preserve original bytes.
+IMAGE_EXTENSIONS = {
+    "JPEG": ".jpg", "PNG": ".png", "MPO": ".mpo", "WEBP": ".webp",
+    "TIFF": ".tiff", "BMP": ".bmp", "GIF": ".gif", "JPEG2000": ".jp2",
+    "AVIF": ".avif"
+}
+UPLOAD_TYPES = ["jpg", "jpeg", "png", "mpo", "webp", "tif", "tiff", "bmp",
+                "gif", "jp2", "avif"]
 TZ = timezone(timedelta(hours=7))
 NOTE = ("Counts are detections across images, not unique physical objects. "
         "The same object can be counted more than once in different photos. "
@@ -69,6 +77,22 @@ def stored_size(records):
     return sum(len(r["original"]) + len(r["detected"]) for r in records)
 
 
+def read_image(data, filename):
+    try:
+        with Image.open(io.BytesIO(data)) as opened:
+            actual_format = opened.format
+            if actual_format not in IMAGE_EXTENSIONS:
+                raise ValueError(f"{filename}: detected format {actual_format or 'unknown'}. Export as JPEG or PNG and try again.")
+            # One uploaded file is one analyzed image; use the first frame for MPO/GIF/TIFF.
+            opened.seek(0)
+            if opened.width * opened.height > MAX_PIXELS:
+                raise ValueError(f"{filename}: resize to at most 24 megapixels.")
+            image = ImageOps.exif_transpose(opened).convert("RGB")
+            return image, IMAGE_EXTENSIONS[actual_format]
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError(f"{filename}: could not decode the image. Export as JPEG or PNG in Preview and upload again.") from exc
+
+
 def analyze_batch(files, house, room_type, room_no, experiment, confidence,
                   existing_records, model, model_lock, progress_callback):
     """Process a room batch. A failed batch never overwrites earlier rooms."""
@@ -91,13 +115,7 @@ def analyze_batch(files, house, room_type, room_no, experiment, confidence,
         data = file.getvalue()
         if len(data) > MAX_FILE_BYTES:
             raise ValueError(f"{file.name}: maximum file size is 10 MB.")
-        with Image.open(io.BytesIO(data)) as opened:
-            if opened.format not in ("JPEG", "PNG"):
-                raise ValueError(f"{file.name}: only JPEG and PNG are supported.")
-            if opened.width * opened.height > MAX_PIXELS:
-                raise ValueError(f"{file.name}: resize to at most 24 megapixels.")
-            extension = ".jpg" if opened.format == "JPEG" else ".png"
-            image = ImageOps.exif_transpose(opened).convert("RGB")
+        image, extension = read_image(data, file.name)
         image_id = f"Image_{len(existing_records) + i:04d}"
         with model_lock:
             result = model.predict(source=image, conf=confidence,
@@ -272,7 +290,7 @@ def main():
         ss.v22_house_id = "HOUSE_001"
 
     st.title("Home Object Detection")
-    st.caption("V2.2 | House & Room-Based Data Recording")
+    st.caption("V2.2.1 | House & Room-Based Data Recording")
     st.info("Analyze one room at a time. Add more rooms to the same house, then export the full report. Download your results before refreshing or closing this page.")
     if ss.v22_message:
         st.success(ss.v22_message)
@@ -288,8 +306,9 @@ def main():
     room_id = f"{room_type.replace(' ', '_')}_{room_no}"
     st.caption(f"Room ID: {room_id}")
     confidence = st.slider("Confidence Threshold", 0.10, 0.90, 0.25, 0.05)
-    uploads = st.file_uploader("Upload 1-20 photos of this room", type=["jpg", "jpeg", "png"],
+    uploads = st.file_uploader("Upload 1-20 photos of this room", type=UPLOAD_TYPES,
                                accept_multiple_files=True, key=f"upload_{ss.v22_upload_key}")
+    st.caption("JPEG, PNG, MPO, WebP, TIFF, BMP, GIF, JPEG 2000 and AVIF when supported by Pillow. Only the first frame of multi-frame images is analyzed.")
     if st.button("Detect & Add to House", type="primary", disabled=not uploads):
         try:
             if not 1 <= len(uploads) <= MAX_FILES:
